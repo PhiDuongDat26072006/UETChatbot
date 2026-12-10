@@ -31,6 +31,40 @@ class UETChunker(BaseChunker):
     Đồng bộ tham số trực tiếp từ config.yaml.
     """
 
+    _PASSTHROUGH_META_KEYS = (
+        "site", "faculty", "unit", "published_at", "domain", "year", "page",
+        "final_url", "source_uri", "url", "requested_url", "source",
+    )
+    _URL_META_KEYS = ("final_url", "source_uri", "url", "requested_url", "source")
+
+    @classmethod
+    def _attach_doc_metadata(cls, doc_meta: Dict[str, Any], meta: Dict[str, Any]) -> None:
+        """Sao chép các trường metadata chuẩn và đảm bảo URL tài liệu gốc luôn được giữ lại."""
+        if not doc_meta:
+            return
+        url_keys = set(cls._URL_META_KEYS)
+        for k in cls._PASSTHROUGH_META_KEYS:
+            val = doc_meta.get(k)
+            if val is None:
+                continue
+            if k in url_keys:
+                sval = str(val).strip()
+                if sval:
+                    meta[k] = sval
+            else:
+                meta[k] = val
+
+        canonical_url = ""
+        for k in cls._URL_META_KEYS:
+            raw_val = doc_meta.get(k)
+            if isinstance(raw_val, str) and raw_val.strip():
+                canonical_url = raw_val.strip()
+                break
+        if canonical_url:
+            meta.setdefault("final_url", canonical_url)
+            meta.setdefault("source_uri", canonical_url)
+            meta.setdefault("url", canonical_url)
+
     def __init__(
         self,
         chunk_size: Optional[int] = None,
@@ -215,9 +249,7 @@ class UETChunker(BaseChunker):
                 "total_chunks": total,
                 "char_count": len(enriched),
             }
-            for k in ("site", "faculty", "unit", "published_at", "domain", "year", "page"):
-                if k in doc_meta and doc_meta[k] is not None:
-                    meta[k] = doc_meta[k]
+            self._attach_doc_metadata(doc_meta, meta)
 
             result.append(DataChunk(document_id=doc.id, text=enriched, chunk_index=idx, metadata=meta))
         return result
@@ -581,9 +613,7 @@ class UETChunker(BaseChunker):
                     "data_type": "text",
                     "char_count": len(enriched),
                 }
-                for k in ("site", "faculty", "unit", "published_at", "domain", "year", "page"):
-                    if k in doc_meta and doc_meta[k] is not None:
-                        meta[k] = doc_meta[k]
+                self._attach_doc_metadata(doc_meta, meta)
 
                 result.append(DataChunk(
                     document_id=doc.id,
@@ -654,9 +684,7 @@ class UETChunker(BaseChunker):
                 "total_chunks": 1,
                 "char_count": len(enriched_text),
             }
-            for k in ("site", "faculty", "unit", "published_at", "domain", "year", "page"):
-                if k in doc_meta and doc_meta[k] is not None:
-                    meta[k] = doc_meta[k]
+            self._attach_doc_metadata(doc_meta, meta)
 
             return [
                 DataChunk(
@@ -697,7 +725,14 @@ class UETChunker(BaseChunker):
             elif parts and parts[0]:
                 return parts[0]
 
-        source = str(meta.get("source") or meta.get("source_url_or_path") or "").strip()
+        source = str(
+            meta.get("final_url")
+            or meta.get("source_uri")
+            or meta.get("url")
+            or meta.get("source")
+            or meta.get("source_url_or_path")
+            or ""
+        ).strip()
         if source:
             if "://" in source:
                 try:

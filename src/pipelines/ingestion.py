@@ -242,8 +242,8 @@ class UETIngestionPipeline(BaseIngestionPipeline):
                                 meta["source"] = data["source_url_or_path"]
                             if title and "title" not in meta:
                                 meta["title"] = title
-                            for field in ("domain", "unit", "category"):
-                                if field in data and field not in meta:
+                            for field in ("domain", "unit", "category", "final_url", "source_uri", "url", "requested_url"):
+                                if field in data and data[field] and field not in meta:
                                     meta[field] = data[field]
 
                             faculty_code = self._extract_faculty_code(data, meta, jf)
